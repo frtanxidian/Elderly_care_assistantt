@@ -119,40 +119,8 @@ def create_ui():
     
     assistant = ElderlyAssistant()
     
-    # 自定义 CSS 样式 - 大字体、高对比度，适合老年人
-    custom_css = """
-    .gradio-container {
-        font-family: "Microsoft YaHei", "SimHei", sans-serif !important;
-        max-width: 1200px !important;
-    }
-    .message {
-        font-size: 20px !important;
-        line-height: 1.8 !important;
-    }
-    button {
-        font-size: 18px !important;
-        padding: 15px 30px !important;
-        min-height: 60px !important;
-    }
-    .input-text textarea {
-        font-size: 20px !important;
-        line-height: 1.6 !important;
-    }
-    h1 {
-        font-size: 32px !important;
-        color: #2c3e50 !important;
-    }
-    .description {
-        font-size: 18px !important;
-    }
-    """
-    
     # 创建界面
-    with gr.Blocks(
-        theme=gr.themes.Soft(),
-        css=custom_css,
-        title=config.UI_TITLE
-    ) as demo:
+    with gr.Blocks(title=config.UI_TITLE) as demo:
         
         gr.Markdown(f"# {config.UI_TITLE}")
         gr.Markdown(f"*{config.UI_DESCRIPTION}*")
@@ -161,7 +129,6 @@ def create_ui():
         chatbot = gr.Chatbot(
             label="对话窗口",
             height=500,
-            bubble_full_width=False,
             avatar_images=(None, "🤖"),
             show_label=True
         )
@@ -238,5 +205,31 @@ if __name__ == "__main__":
         server_name=config.GRADIO_SERVER_NAME,
         server_port=config.GRADIO_SERVER_PORT,
         share=config.GRADIO_SHARE,
-        show_error=True
+        show_error=True,
+        css="""
+        .gradio-container {
+            font-family: "Microsoft YaHei", "SimHei", sans-serif !important;
+            max-width: 1200px !important;
+        }
+        .message {
+            font-size: 20px !important;
+            line-height: 1.8 !important;
+        }
+        button {
+            font-size: 18px !important;
+            padding: 15px 30px !important;
+            min-height: 60px !important;
+        }
+        .input-text textarea {
+            font-size: 20px !important;
+            line-height: 1.6 !important;
+        }
+        h1 {
+            font-size: 32px !important;
+            color: #2c3e50 !important;
+        }
+        .description {
+            font-size: 18px !important;
+        }
+        """
     )
