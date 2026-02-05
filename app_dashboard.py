@@ -1,18 +1,19 @@
 """
-老年人健康监测仪表盘 - Gradio 界面
+Demo界面，包含老人端和子女端，Gradio 实现
 Elderly Health Monitoring Dashboard - Gradio Interface
 """
 import gradio as gr
 import pandas as pd
 import plotly.graph_objects as go
 import time
-from typing import List, Tuple, Dict, Any
+from typing import List, Tuple, Dict, Any, Optional
 from datetime import datetime, timedelta
 import numpy as np
 
 import config
 from coze_service import coze_service
 from health_service import health_service
+from volcano_speech_service import volcano_speech_service
 
 
 class HealthDashboard:
@@ -237,12 +238,75 @@ class HealthDashboard:
         return "", history
     
     def voice_input_handler(self, audio) -> str:
-        """处理语音输入"""
+        """
+        处理语音输入
+        使用火山引擎进行语音识别（ASR）
+        """
         if audio is None:
-            return ""
+            return "❌ 未检测到音频，请重试"
         
-        # TODO: 集成语音识别服务
-        return "🎤 语音识别功能待集成（可接入 ModelScope ASR 服务）"
+        try:
+            # 检查火山引擎服务是否可用
+            if volcano_speech_service is None:
+                return "❌ 火山引擎服务未配置，请检查 APP ID 和 Access Token"
+            
+            print(f"[语音输入] 处理音频文件: {audio}")
+            
+            # 使用火山引擎进行语音识别
+            success, result = volcano_speech_service.process_voice_input(audio)
+            
+            if success:
+                print(f"✓ 语音识别成功: {result}")
+                return result
+            else:
+                print(f"❌ 语音识别失败: {result}")
+                return result
+            
+        except Exception as e:
+            error_msg = f"❌ 处理语音时发生异常: {str(e)}"
+            print(error_msg)
+            return error_msg
+    
+    def text_to_speech_handler(self, text: str) -> Tuple[Optional[int], Optional[str]]:
+        """
+        处理文本转语音
+        使用火山引擎将文本合成为语音
+        
+        Args:
+            text: 要合成的文本
+            
+        Returns:
+            Tuple[int, str]: (采样率, 音频文件路径) 用于 Gradio Audio 组件
+        """
+        if not text or not text.strip():
+            return None, None
+        
+        try:
+            # 检查火山引擎服务是否可用
+            if volcano_speech_service is None:
+                print("❌ 火山引擎服务未配置")
+                return None, None
+            
+            print(f"[语音合成] 合成文本: {text[:50]}...")
+            
+            # 生成输出文件路径
+            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+            output_file = f"./temp/output_{timestamp}.wav"
+            
+            # 使用火山引擎进行文本转语音
+            success, audio_bytes = volcano_speech_service.process_text_output(text, output_file)
+            
+            if success:
+                print(f"✓ 语音合成成功: {output_file}")
+                return config.AUDIO_SAMPLE_RATE, output_file
+            else:
+                print(f"❌ 语音合成失败")
+                return None, None
+            
+        except Exception as e:
+            error_msg = f"❌ 合成语音时发生异常: {str(e)}"
+            print(error_msg)
+            return None, None
     
     def refresh_data(self):
         """刷新所有数据"""

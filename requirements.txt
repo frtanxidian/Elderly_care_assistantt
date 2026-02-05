@@ -7,3 +7,8 @@ numpy>=1.24.0
 pandas>=2.0.0
 plotly>=5.18.0
 cozepy>=0.1.0
+volcengine-python-sdk[ark]
+websockets>=12.0
+pyaudio
+dataclasses==0.8; python_version < "3.7"
+typing-extensions==4.7.1; python_version < "3.8"

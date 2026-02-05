@@ -17,6 +17,10 @@ COZE_USER_ID = os.getenv("COZE_USER_ID", "elderly_user_123")
 # ModelScope 配置
 MODELSCOPE_TOKEN = os.getenv("MODELSCOPE_TOKEN", "")
 
+# 火山引擎语音服务配置
+VOLCANO_APP_ID = os.getenv("VOLCANO_APP_ID", "8939362752")
+VOLCANO_ACCESS_TOKEN = os.getenv("VOLCANO_ACCESS_TOKEN", "jp-ndUgdU0CFkH9mFSDV1oA8Jd8Hz94Q")
+
 # Gradio 配置
 GRADIO_SERVER_NAME = os.getenv("GRADIO_SERVER_NAME", "127.0.0.1")
 GRADIO_SERVER_PORT = int(os.getenv("GRADIO_SERVER_PORT", "7860"))
