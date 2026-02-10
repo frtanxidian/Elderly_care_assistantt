@@ -12,6 +12,7 @@ import time
 from typing import List, Tuple, Dict, Any, Optional
 from datetime import datetime, timedelta
 import numpy as np
+import re
 
 import random
 import config
@@ -205,9 +206,9 @@ class HealthDashboard:
             x=data['dates'],
             y=data['values'],
             marker=dict(
-                color=data['values'],
-                colorscale='Blues',
-                line=dict(color='rgb(59, 130, 246)', width=1)
+                color='red',
+                # colorscale='red',
+                line=dict(color='rgb(220, 38, 103)', width=1)
             ),
             text=data['values'],
             textposition='outside',
@@ -216,19 +217,19 @@ class HealthDashboard:
         
         fig.update_layout(
             title=dict(
-                text="7日健康趋势",
+                text="身体指标异常次数(今日)",
                 font=dict(size=16, color="#1f2937"),
                 x=0.5,
                 xanchor='center'
             ),
             xaxis=dict(
-                title="日期",
+                title="",
                 showgrid=False,
                 tickfont=dict(size=10)
             ),
             yaxis=dict(
-                title="评分",
-                range=[0, 100],
+                title="次数",
+                range=[0, 10],
                 showgrid=True,
                 gridcolor='rgba(0,0,0,0.05)'
             ),
@@ -313,6 +314,7 @@ class HealthDashboard:
         
         html = '<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; margin: 20px 0;">'
         
+
         # 智能分割：识别和提取所有类型的列表项
         paragraphs = []
         
@@ -344,6 +346,7 @@ class HealthDashboard:
         # 生成格式化的建议内容 HTML
         suggestions_html = ""
         point_num = 1
+        
         for para in paragraphs:
             para = para.strip()
             if not para:
@@ -477,11 +480,16 @@ class HealthDashboard:
                 history[-1]["content"] = full_response
                 
                 # 如果消息包含'建议'，同时更新建议面板
-                if '建议' in message:
-                    # 如果是第二个 bot，保留之前的建议内容；第一个 bot 则不保留
-                    preserve = (self.current_agent_index == 1)
-                    suggestions_panel = self.format_response_as_suggestions(full_response, preserve_previous=preserve)
-                    yield "", history, suggestions_panel
+                if '总结' in message:
+                    print('-------------------------------------------------------------------------')
+                    if '健康风险干预建议：' in full_response:
+                        print(len(re.split('健康风险干预建议：', full_response)))
+                        suggstions = re.split('健康风险干预建议：', full_response)[1]
+                        # 如果是第二个 bot，保留之前的建议内容；第一个 bot 则不保留
+                        preserve = (self.current_agent_index == 1)
+                        suggestions_panel = self.format_response_as_suggestions(suggstions, preserve_previous=preserve)
+
+                        yield "", history, suggestions_panel
                 else:
                     yield "", history, self.get_suggestions_html()
                 
@@ -577,7 +585,7 @@ class HealthDashboard:
         Returns:
             更新后的建议面板 HTML
         """
-        if message and '建议' in message:
+        if message and '总结' in message:
             # 如果输入包含'建议'，生成基于用户输入的动态建议
             html = '<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; margin: 20px 0;">'
             
@@ -588,7 +596,7 @@ class HealthDashboard:
                     'content': f'您询问了关于"{message}"的建议。根据当前的健康数据，我们已为您分析了最相关的健康干预措施。'
                 },
                 {
-                    'title': '📊 数据分析',
+                    'title': '📊 数据指标分析',
                     'content': '系统正在基于您的最新健康数据进行实时分析，生成个性化的健康建议。'
                 }
             ]
@@ -632,7 +640,7 @@ class HealthDashboard:
             self.create_bar_chart(),
             self.get_suggestions_html(),
             new_msg_value,  # 返回新的输入框值
-            []  # 清空对话框
+        
         )
 
 
@@ -862,7 +870,7 @@ def create_dashboard():
         refresh_btn.click(
             dashboard.refresh_data,
         #     outputs=[alert_banner, metrics_display, radar_chart, bar_chart, suggestions_display, msg, chatbot]
-            outputs=[metrics_display, radar_chart, bar_chart, suggestions_display, msg, chatbot]
+            outputs=[metrics_display, radar_chart, bar_chart, suggestions_display, msg]
         )
         
         # 监听输入框变化
@@ -903,7 +911,7 @@ if __name__ == "__main__":
     demo = create_dashboard()
     try:
         demo.launch(
-            server_name="0.0.0.0",  # 本地访问
+            server_name="127.0.0.1",  # 本地访问
             server_port=config.GRADIO_SERVER_PORT,
             share=config.GRADIO_SHARE,
             show_error=True,

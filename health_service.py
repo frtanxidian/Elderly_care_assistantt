@@ -14,8 +14,10 @@ class HealthService:
     
     def __init__(self, random_num):
         self.random_num = random_num
+        self.normal_times = {'heart_rate':0, 'oxygen':0, 'blood_pressure':0, 'sugar':0, 'steps':'normal'}
         self.current_metrics = self._generate_mock_metrics()
         self.alerts = self._generate_mock_alerts()
+       
         
 
     def _acquire_data(self, file_path):
@@ -37,27 +39,27 @@ class HealthService:
     
     def _condition_whether_normal(self, conditions, whether_normal):
         if conditions['heart_rate'] > 100 or conditions['heart_rate'] < 60:
-            whether_normal['heart_rate'] = 'abnormal'
+            whether_normal['heart_rate'] = 1
         else:
-            whether_normal['heart_rate'] = 'normal'
+            whether_normal['heart_rate'] = 0
 
         if conditions['oxygen'] > 100 or conditions['oxygen'] < 95:
-            whether_normal['oxygen'] = 'abnormal'
+            whether_normal['oxygen'] = 1
         else:
-            whether_normal['oxygen'] = 'normal'
+            whether_normal['oxygen'] = 0
 
         systolic_blood_pressure = int(conditions['blood_pressure'].split('/')[0])
         diastolic_blood_pressure = int(conditions['blood_pressure'].split('/')[1])
 
         if systolic_blood_pressure < 90 or systolic_blood_pressure > 130 or diastolic_blood_pressure < 60 or diastolic_blood_pressure > 90:
-            whether_normal['blood_pressure'] = 'abnormal'
+            whether_normal['blood_pressure'] = 1
         else:
-            whether_normal['blood_pressure'] = 'normal'
+            whether_normal['blood_pressure'] = 0
 
         if conditions['sugar'] > 6.1 or conditions['sugar'] < 3.9:
-            whether_normal['sugar'] = 'abnormal'
+            whether_normal['sugar'] = 1
         else:
-            whether_normal['sugar'] = 'normal'
+            whether_normal['sugar'] = 0
 
         
         return whether_normal
@@ -71,6 +73,11 @@ class HealthService:
         conditions = self._acquire_data('health_data.xlsx')[self.random_num]
         whether_normal = {'heart_rate':'', 'oxygen':'', 'blood_pressure':'', 'sugar':'', 'steps':'normal'}
         whether_normal = self._condition_whether_normal(conditions, whether_normal)
+        for condition in whether_normal:
+            if condition == 'steps':
+                continue
+            else:
+                self.normal_times[condition] = self.normal_times.get(condition, 0) + whether_normal[condition]
         return [
             {
                 'title': '步数',
@@ -86,7 +93,7 @@ class HealthService:
                 'subtitle': '当前心率',
                 'value': conditions['heart_rate'],  
                 'unit': '次/分',
-                'status': whether_normal['heart_rate'],
+                'status': 'abnormal' if whether_normal['heart_rate'] else 'normal',
                 'icon': 'heart',
                 'decimals': 0,
             },
@@ -95,7 +102,7 @@ class HealthService:
                 'subtitle': '血压值',
                 'value': conditions['blood_pressure'],
                 'unit': 'mmHg',
-                'status': whether_normal['blood_pressure'],
+                'status': 'abnormal' if whether_normal['blood_pressure'] else 'normal',
                 'icon': 'bp',
                 'decimals': 0,
             },
@@ -104,7 +111,7 @@ class HealthService:
                 'subtitle': '饱和度',
                 'value': conditions['oxygen'],
                 'unit': '%',
-                'status': whether_normal['oxygen'],
+                'status': 'abnormal' if whether_normal['oxygen'] else 'normal',
                 'icon': 'oxygen',
                 'decimals': 0,
             },
@@ -113,7 +120,7 @@ class HealthService:
                 'subtitle': '血糖值',
                 'value': conditions['sugar'],
                 'unit': 'mmol/L',
-                'status': whether_normal['sugar'],
+                'status': 'abnormal' if whether_normal['sugar'] else 'normal',
                 'icon': 'sugar',
                 'decimals': 1,
             },
@@ -189,22 +196,15 @@ class HealthService:
         """
         获取7日健康趋势数据
         """
-        dates = []
-        values = []
-        
-        for i in range(7):
-            date = datetime.now() - timedelta(days=6-i)
-            dates.append(date.strftime('%m/%d'))
-            if i!= 6:
-                values.append(random.randint(65, 90))
-            else:
-                all_score = sum(self.get_health_radar_data()['values'])
-                leng = len(self.get_health_radar_data()['values'])
-                values.append(round(all_score/leng))
+        data = ['心率', '血压', '血氧', '血糖']
+        conditions = self._acquire_data('health_data.xlsx')[self.random_num]
+        whether_normal = {'heart_rate':'', 'oxygen':'', 'blood_pressure':'', 'sugar':'', 'steps':'normal'}
+        whether_normal = self._condition_whether_normal(conditions, whether_normal)
+        values = [self.normal_times['heart_rate'], self.normal_times['blood_pressure'], self.normal_times['oxygen'], self.normal_times['sugar']]
         
         return {
-            'dates': dates,
-            'values': values
+            'dates': data,
+            'values': [item / 2 for item in values]
         }
     
     def get_suggestions(self) -> List[Dict]:
