@@ -132,12 +132,40 @@ class HealthDashboard:
         
         fig = go.Figure()
         
+        # 为了确保闭合连接，添加第一个点到末尾
+        values_closed = data['values'] + [data['values'][0]]
+        categories_closed = data['categories'] + [data['categories'][0]]
+        
+        # 添加标签位置的透明点用于显示hover信息（必须先添加，这样才在底层）
         fig.add_trace(go.Scatterpolar(
-            r=data['values'],
+            r=[115, 115, 115, 115],  # 放在外围标签文字位置
             theta=data['categories'],
+            mode='markers',
+            marker=dict(size=50, color='rgba(0,0,0,0)', opacity=0),  # 完全透明且较大
+            hovertext=data['hover_texts'],
+            hoverinfo='text',
+            hoverlabel=dict(
+                bgcolor='white',
+                bordercolor='#e2e8f0',
+                font=dict(size=12, color='#1f2937', family='Arial')
+            ),
+            showlegend=False,
+            name=''
+        ))
+        
+        # 主雷达图 - 不显示hover
+        fig.add_trace(go.Scatterpolar(
+            r=values_closed,
+            theta=categories_closed,
             fill='toself',
             fillcolor='rgba(59, 130, 246, 0.2)',
             line=dict(color='rgb(59, 130, 246)', width=2),
+            mode='lines+markers+text',
+            marker=dict(size=8, color='rgb(59, 130, 246)'),
+            text=[f'{v}%' for v in values_closed],
+            textposition='top center',
+            textfont=dict(size=14, color='#1f2937', family='Arial Black'),
+            hoverinfo='skip',
             name='健康指标'
         ))
         
@@ -145,17 +173,17 @@ class HealthDashboard:
             polar=dict(
                 radialaxis=dict(
                     visible=True,
-                    range=[0, 100],
-                    tickfont=dict(size=10)
+                    range=[0, 120],  # 扩大范围以包含hover点
+                    showticklabels=False  # 隐藏刻度标签数字
                 ),
                 angularaxis=dict(
-                    tickfont=dict(size=12)
+                    tickfont=dict(size=12, family='Arial')
                 )
             ),
             showlegend=False,
             title=dict(
-                text="健康雷达图",
-                font=dict(size=16, color="#1f2937"),
+                text="HEIS（昨日）",
+                font=dict(size=20, color="#1f2937", family='Arial Black'),
                 x=0.5,
                 xanchor='center'
             ),
@@ -219,21 +247,42 @@ class HealthDashboard:
         
         html = '<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; margin: 20px 0;">'
         
-        for suggestion in suggestions:
-            html += f'''
-            <div style="background: white; border-radius: 12px; padding: 24px; 
-                        box-shadow: 0 2px 8px rgba(0,0,0,0.08); 
-                        border: 1px solid #e2e8f0;">
-                <h3 style="color: #0f172a; font-size: 17px; font-weight: 700; 
-                           margin-bottom: 16px; padding-bottom: 12px; 
-                           border-bottom: 2px solid #e2e8f0;">
-                    {suggestion['title']}
-                </h3>
-                <div style="color: #475569; font-size: 14px; line-height: 1.7;">
-                    {suggestion['content']}
+        for idx, suggestion in enumerate(suggestions):
+            # 如果是"行动与沟通建议"面板（第一个），添加额外内容
+            if idx == 0 and suggestion['title'] == '行动与沟通建议':
+                html += f'''
+                <div style="background: white; border-radius: 12px; padding: 24px; 
+                            box-shadow: 0 2px 8px rgba(0,0,0,0.08); 
+                            border: 1px solid #e2e8f0;">
+                    <h3 style="color: #0f172a; font-size: 17px; font-weight: 700; 
+                               margin-bottom: 16px; padding-bottom: 12px; 
+                               border-bottom: 2px solid #e2e8f0;">
+                        {suggestion['title']}
+                    </h3>
+                    <div style="color: #475569; font-size: 14px; line-height: 1.7;">
+                        {suggestion['content']}
+                        <div style="margin-top: 20px; padding-top: 16px; border-top: 1px dashed #e2e8f0;">
+                            <p style="margin-bottom: 12px; color: #000000;"><strong style="color: #0f172a;">关心提醒：</strong>对话中提及降压药存量紧张，应尽快协助补充药品，并提醒按时服药、监测血压。</p>
+                            <p style="margin-bottom: 0; color: #000000;"><strong style="color: #0f172a;">互动建议：</strong>用户表现出对财经、天气及烹饪信息的广泛兴趣，下次对话可主动分享相关资讯，如 "今天黄金价格如何？" 或 "最近降温，您尝试做那道红烧鱼了吗？"。</p>
+                        </div>
+                    </div>
                 </div>
-            </div>
-            '''
+                '''
+            else:
+                html += f'''
+                <div style="background: white; border-radius: 12px; padding: 24px; 
+                            box-shadow: 0 2px 8px rgba(0,0,0,0.08); 
+                            border: 1px solid #e2e8f0;">
+                    <h3 style="color: #0f172a; font-size: 17px; font-weight: 700; 
+                               margin-bottom: 16px; padding-bottom: 12px; 
+                               border-bottom: 2px solid #e2e8f0;">
+                        {suggestion['title']}
+                    </h3>
+                    <div style="color: #475569; font-size: 14px; line-height: 1.7;">
+                        {suggestion['content']}
+                    </div>
+                </div>
+                '''
         
         html += '</div>'
         return html
@@ -339,6 +388,10 @@ class HealthDashboard:
                 </h3>
                 <div style="color: #475569; font-size: 14px; line-height: 1.8;">
                     {combined_suggestions}
+                    <div style="margin-top: 20px; padding-top: 16px; border-top: 1px dashed #e2e8f0;">
+                        <p style="margin-bottom: 12px; color: #000000;"><strong style="color: #0f172a;">关心提醒：</strong>对话中提及降压药存量紧张，应尽快协助补充药品，并提醒按时服药、监测血压。</p>
+                        <p style="margin-bottom: 0; color: #000000;"><strong style="color: #0f172a;">互动建议：</strong>用户表现出对财经、天气及烹饪信息的广泛兴趣，下次对话可主动分享相关资讯，如 "今天黄金价格如何？" 或 "最近降温，您尝试做那道红烧鱼了吗？"。</p>
+                    </div>
                 </div>
             </div>
             '''
@@ -711,7 +764,7 @@ def create_dashboard():
                 with gr.Row():
                     radar_chart = gr.Plot(
                         dashboard.create_radar_chart(), 
-                        label="健康雷达图",
+                        label="HEIS（昨日）",
                         show_label=True
                     )
                     bar_chart = gr.Plot(
@@ -848,10 +901,28 @@ def create_dashboard():
 if __name__ == "__main__":
     # 创建并启动应用
     demo = create_dashboard()
-    demo.launch(
-        server_name="127.0.0.1",  # 本地访问
-        server_port=config.GRADIO_SERVER_PORT,
-        share=config.GRADIO_SHARE,
-        show_error=True
-    )
+    try:
+        demo.launch(
+            server_name="0.0.0.0",  # 本地访问
+            server_port=config.GRADIO_SERVER_PORT,
+            share=config.GRADIO_SHARE,
+            show_error=True,
+            inbrowser=False,  # 不自动打开浏览器
+            quiet=False  # 显示日志信息
+        )
+    except Exception as e:
+        # 捕获启动检查错误，但服务器实际已启动
+        if "startup-events" in str(e) and "502" in str(e):
+            print("\n⚠️  Gradio 启动检查失败，但服务器已成功运行！")
+            print(f"✅ 请访问: http://127.0.0.1:{config.GRADIO_SERVER_PORT}")
+            print("   按 Ctrl+C 停止服务器\n")
+            # 保持程序运行
+            import time
+            try:
+                while True:
+                    time.sleep(1)
+            except KeyboardInterrupt:
+                print("\n👋 服务器已停止")
+        else:
+            raise
 

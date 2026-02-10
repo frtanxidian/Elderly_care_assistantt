@@ -6,6 +6,7 @@ soundfile>=0.12.1
 numpy>=1.24.0
 pandas>=2.0.0
 plotly>=5.18.0
+openpyxl>=3.0.0
 cozepy>=0.1.0
 volcengine-python-sdk[ark]
 websockets>=12.0

@@ -173,17 +173,15 @@ class HealthService:
         """
         获取健康雷达图数据
         """
-        conditions = self._acquire_data('health_data.xlsx')[self.random_num]
-        score = self.get_health_radar_score(conditions)
+        # 固定数据展示昨日情况
         return {
-            'categories': ['心血管', '血糖', '血氧', '运动', '睡眠', '营养'],
-            'values': [
-                score['blood_pressure'],  # 心血管
-                score['sugar'],  # 血糖
-                score['oxygen'],  # 血氧
-                score['steps'],  # 运动
-                random.randint(65, 85),  # 睡眠
-                random.randint(70, 90),  # 营养
+            'categories': ['Health', 'Social', 'Information', 'Emotion'],
+            'values': [17, 17, 67, 5],  # Health: 17%, Social: 17%, Information: 67%, Emotion: 5%
+            'hover_texts': [
+                '''健康 (Health) - 17%<br>饮食禁忌：螃蟹与西红柿同食禁忌（1次）<br>身体状况：年龄大消化能力下降（1次）''',
+                '''社交 (Social) - 17%<br>高频互动行为：<br>• 分享生活琐事：打麻将输钱（1次）、与退休同事社交（1次）<br>• 习惯性问候：饮食情况（2次）<br>• 主动表达兴趣：想做马卡龙（1次）<br>• 潜在需求：寻求情感支持、生活指导、社交联系''',
+                '''信息 (Information) - 67%<br>新闻关注领域：<br>• 体育赛事（足球比赛结果 1次）<br>• 天气预报（1次）<br>生活知识兴趣：<br>• 烹饪烘焙（马卡龙制作 1次）<br>• 饮食健康（1次）<br>• 退休社交（1次）''',
+                '''情感 (Emotion) - 5%<br>正向情绪：心情不错（1次）、表达感谢（1次）<br>负向情绪：打麻将输钱怕被老伴责备（1次）'''
             ]
         }
     
