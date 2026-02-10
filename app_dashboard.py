@@ -10,11 +10,16 @@ from typing import List, Tuple, Dict, Any, Optional
 from datetime import datetime, timedelta
 import numpy as np
 
+import random
 import config
 from coze_service import coze_service
 from health_service import health_service
-from volcano_speech_service import volcano_speech_service
+# from volcano_speech_service import volcano_speech_service
 
+from health_API import health_agent
+from chat_API import chat_agent
+
+from cozepy import Message
 
 class HealthDashboard:
     """健康监测仪表盘应用类"""
@@ -23,6 +28,40 @@ class HealthDashboard:
         self.conversation_id = None
         self.chat_history = []
         self.is_recording = False
+        self.current_agent_index = 0  # 当前agent索引（0表示第一个，1表示第二个）
+        self.last_suggestions_html = None  # 存储上一次的建议面板内容
+        # 初始化时使用第一个 bot_id
+        coze_service.switch_bot(config.COZE_BOT_ID[0])
+    
+    def switch_agent(self, agent_index: int = None):
+        """
+        切换 agent
+        
+        Args:
+            agent_index: agent索引（0或1）；如果为None，在两个agent间切换
+        """
+        if agent_index is None:
+            # 在两个 agent 间切换
+            self.current_agent_index = 1 - self.current_agent_index
+        else:
+            self.current_agent_index = agent_index
+        
+        # 获取对应的 bot_id
+        if self.current_agent_index < len(config.COZE_BOT_ID):
+            new_bot_id = config.COZE_BOT_ID[self.current_agent_index]
+            coze_service.switch_bot(new_bot_id)
+            print(f"✅ 已切换到 Agent {self.current_agent_index + 1} (Bot ID: {new_bot_id})")
+        
+        # 清空聊天历史，但保留建议面板内容
+        self.chat_history = []
+    def clear_and_switch_agent(self):
+        """清空聊天并切换 agent：第一个bot切换到第二个，第二个bot保持不变"""
+        # 只有在第一个 bot 时才切换到第二个 bot
+        if self.current_agent_index == 0:
+            self.switch_agent(1)  # 切换到第二个 bot
+        # 如果已经是第二个 bot，则保持不变，只清空聊天历史
+        self.chat_history = []
+        return "", []
         
     def get_metrics_html(self) -> str:
         """生成指标卡片的 HTML"""
@@ -56,33 +95,33 @@ class HealthDashboard:
         html += '</div>'
         return html
     
-    def get_alert_banner_html(self) -> str:
-        """生成警报横幅的 HTML"""
-        alert = health_service.get_current_alert()
-        if not alert:
-            return ""
+    # def get_alert_banner_html(self) -> str:
+    #     """生成警报横幅的 HTML"""
+    #     alert = health_service.get_current_alert()
+    #     if not alert:
+    #         return ""
         
-        return f'''
-        <div style="background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%); 
-                    border-radius: 12px; padding: 20px; margin: 16px 0; 
-                    display: flex; justify-content: space-between; align-items: center; 
-                    flex-wrap: wrap; gap: 16px; box-shadow: 0 4px 6px rgba(59, 130, 246, 0.15);">
-            <div>
-                <span style="background: rgba(255,255,255,0.25); color: white; padding: 4px 12px; 
-                             border-radius: 20px; font-size: 11px; font-weight: 700; 
-                             text-transform: uppercase; letter-spacing: 0.5px;">智能需求检测</span>
-                <h2 style="color: white; font-size: 22px; font-weight: 700; margin-top: 10px; margin-bottom: 0;">
-                    {alert['message']}
-                </h2>
-            </div>
-            <button style="background: white; color: #2563eb; padding: 10px 20px; 
-                          border-radius: 8px; font-weight: 600; border: none; 
-                          cursor: pointer; font-size: 14px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-                          transition: all 0.2s;">
-                ✓ 标记处理
-            </button>
-        </div>
-        '''
+    #     return f'''
+    #     <div style="background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%); 
+    #                 border-radius: 12px; padding: 20px; margin: 16px 0; 
+    #                 display: flex; justify-content: space-between; align-items: center; 
+    #                 flex-wrap: wrap; gap: 16px; box-shadow: 0 4px 6px rgba(59, 130, 246, 0.15);">
+    #         <div>
+    #             <span style="background: rgba(255,255,255,0.25); color: white; padding: 4px 12px; 
+    #                          border-radius: 20px; font-size: 11px; font-weight: 700; 
+    #                          text-transform: uppercase; letter-spacing: 0.5px;">智能需求检测</span>
+    #             <h2 style="color: white; font-size: 22px; font-weight: 700; margin-top: 10px; margin-bottom: 0;">
+    #                 {alert['message']}
+    #             </h2>
+    #         </div>
+    #         <button style="background: white; color: #2563eb; padding: 10px 20px; 
+    #                       border-radius: 8px; font-weight: 600; border: none; 
+    #                       cursor: pointer; font-size: 14px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    #                       transition: all 0.2s;">
+    #             ✓ 标记处理
+    #         </button>
+    #     </div>
+    #     '''
     
     def create_radar_chart(self) -> go.Figure:
         """创建健康雷达图"""
@@ -196,20 +235,176 @@ class HealthDashboard:
         html += '</div>'
         return html
     
-    def chat_response(self, message: str, history: List[Dict]) -> Tuple[str, List[Dict]]:
+    def format_response_as_suggestions(self, response: str, preserve_previous: bool = False) -> str:
+        """
+        将 AI 输出格式化为建议面板 HTML
+        自动分点呈现内容，放入现有的两个面板结构中
+        
+        根据当前 agent 判断填充哪个面板：
+        - Agent 1 (索引0)：填充"健康风险干预建议"面板，"行动与沟通建议"为空
+        - Agent 2 (索引1)：填充"行动与沟通建议"面板，"健康风险干预建议"为空
+        
+        支持多种分割方式：
+        - 数字编号（1. 2. 3.）
+        - 破折号（- ）
+        - 换行符（\n）
+        - 中文句号、感叹号等
+        
+        Args:
+            response: AI 模型的输出文本
+            preserve_previous: 是否保留之前的建议内容（用于Agent 2）
+            
+        Returns:
+            格式化后的 HTML（包含两个面板）
+        """
+        import re
+        
+        html = '<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; margin: 20px 0;">'
+        
+        # 智能分割：识别和提取所有类型的列表项
+        paragraphs = []
+        
+        # 1. 先提取所有 "- " 开头的列表项
+        dash_items = re.findall(r'-\s+([^\n-]+)', response)
+        
+        # 2. 提取所有 "数字. " 开头的列表项
+        numbered_items = re.findall(r'\d+\.\s+([^\n]+)', response)
+        
+        # 如果有破折号列表项，优先使用
+        if dash_items:
+            paragraphs = [item.strip() for item in dash_items if item.strip()]
+        # 否则如果有编号列表项，使用编号列表
+        elif numbered_items:
+            paragraphs = [item.strip() for item in numbered_items if item.strip()]
+        else:
+            # 降级方案：按双换行、单换行、句号分割
+            if '\n\n' in response:
+                paragraphs = response.split('\n\n')
+            elif '\n' in response:
+                paragraphs = response.split('\n')
+            else:
+                # 按中文句号、句号、感叹号分割
+                paragraphs = re.split(r'[。！?？]', response)
+        
+        # 清理空段落
+        paragraphs = [p.strip() for p in paragraphs if p.strip()]
+        
+        # 生成格式化的建议内容 HTML
+        suggestions_html = ""
+        point_num = 1
+        for para in paragraphs:
+            para = para.strip()
+            if not para:
+                continue
+            
+            # 移除可能残留的 "- " 前缀
+            para = re.sub(r'^-\s+', '', para)
+            
+            # 检查是否以数字开头（如"1."、"2."等）
+            if para and para[0].isdigit() and '.' in para[:3]:
+                # 已经是分点格式，保持原样
+                suggestions_html += f'<div style="margin-bottom: 12px;"><p style="color: #1f2937; font-weight: 600; margin-bottom: 4px;">{para}</p></div>'
+            else:
+                # 自动添加分点
+                suggestions_html += f'<div style="margin-bottom: 12px;"><p style="color: #1f2937; font-weight: 600; margin-bottom: 4px;">{point_num}. {para}</p></div>'
+                point_num += 1
+        
+        # 根据当前 agent 决定哪个面板显示建议
+        if self.current_agent_index == 1:
+            # Agent 2：填充"行动与沟通建议"面板
+            # 如果需要保留之前的内容，则追加
+            if preserve_previous and self.last_suggestions_html and '行动与沟通建议' in self.last_suggestions_html:
+                # 提取之前"行动与沟通建议"面板中的内容
+                import re as regex
+                prev_match = regex.search(r'行动与沟通建议</h3>\s*<div[^>]*>([^<]*(?:<[^>]*>[^<]*)*)</div>\s*</div>', self.last_suggestions_html)
+                if prev_match:
+                    prev_content = prev_match.group(1)
+                    combined_suggestions = prev_content + suggestions_html
+                else:
+                    combined_suggestions = suggestions_html
+            else:
+                combined_suggestions = suggestions_html
+            
+            html += f'''
+            <div style="background: white; border-radius: 12px; padding: 24px; 
+                        box-shadow: 0 2px 8px rgba(0,0,0,0.08); 
+                        border: 1px solid #e2e8f0;">
+                <h3 style="color: #0f172a; font-size: 17px; font-weight: 700; 
+                           margin-bottom: 16px; padding-bottom: 12px; 
+                           border-bottom: 2px solid #e2e8f0;">
+                    行动与沟通建议
+                </h3>
+                <div style="color: #475569; font-size: 14px; line-height: 1.8;">
+                    {combined_suggestions}
+                </div>
+            </div>
+            '''
+            
+            # 第二个面板：健康风险干预建议（为空）
+            html += '''
+            <div style="background: white; border-radius: 12px; padding: 24px; 
+                        box-shadow: 0 2px 8px rgba(0,0,0,0.08); 
+                        border: 1px solid #e2e8f0;">
+                <h3 style="color: #0f172a; font-size: 17px; font-weight: 700; 
+                           margin-bottom: 16px; padding-bottom: 12px; 
+                           border-bottom: 2px solid #e2e8f0;">
+                    健康风险干预建议
+                </h3>
+                <div style="color: #475569; font-size: 14px; line-height: 1.8; min-height: 60px;">
+                </div>
+            </div>
+            '''
+        else:
+            # Agent 1：填充"健康风险干预建议"面板（原来的行为）
+            html += '''
+            <div style="background: white; border-radius: 12px; padding: 24px; 
+                        box-shadow: 0 2px 8px rgba(0,0,0,0.08); 
+                        border: 1px solid #e2e8f0;">
+                <h3 style="color: #0f172a; font-size: 17px; font-weight: 700; 
+                           margin-bottom: 16px; padding-bottom: 12px; 
+                           border-bottom: 2px solid #e2e8f0;">
+                    行动与沟通建议
+                </h3>
+                <div style="color: #475569; font-size: 14px; line-height: 1.8; min-height: 60px;">
+                </div>
+            </div>
+            '''
+            
+            html += f'''
+            <div style="background: white; border-radius: 12px; padding: 24px; 
+                        box-shadow: 0 2px 8px rgba(0,0,0,0.08); 
+                        border: 1px solid #e2e8f0;">
+                <h3 style="color: #0f172a; font-size: 17px; font-weight: 700; 
+                           margin-bottom: 16px; padding-bottom: 12px; 
+                           border-bottom: 2px solid #e2e8f0;">
+                    健康风险干预建议
+                </h3>
+                <div style="color: #475569; font-size: 14px; line-height: 1.8;">
+                    {suggestions_html}
+                </div>
+            </div>
+            '''
+        
+        html += '</div>'
+        self.last_suggestions_html = html  # 保存当前的建议面板内容
+        return html
+    
+    def chat_response(self, message: str, history: List[Dict]) :
         """
         处理聊天对话 - 流式输出
         Gradio 6.0 格式：history 是字典列表，每个字典包含 'role' 和 'content'
+        
+        当消息包含'建议'时，同时更新建议面板
         """
         if not message or not message.strip():
-            return "", history
+            return "", history, self.get_suggestions_html()
         
         # 验证配置
         if not config.validate_config():
             error_msg = "⚠️ 系统配置不完整，请检查 .env 文件"
             history.append({"role": "user", "content": message})
             history.append({"role": "assistant", "content": error_msg})
-            return "", history
+            return "", history, self.get_suggestions_html()
         
         # 添加用户消息
         history.append({"role": "user", "content": message})
@@ -224,7 +419,15 @@ class HealthDashboard:
                 full_response += chunk
                 # 更新最后一条助手消息
                 history[-1]["content"] = full_response
-                yield "", history
+                
+                # 如果消息包含'建议'，同时更新建议面板
+                if '建议' in message:
+                    # 如果是第二个 bot，保留之前的建议内容；第一个 bot 则不保留
+                    preserve = (self.current_agent_index == 1)
+                    suggestions_panel = self.format_response_as_suggestions(full_response, preserve_previous=preserve)
+                    yield "", history, suggestions_panel
+                else:
+                    yield "", history, self.get_suggestions_html()
                 
             # 更新会话历史
             self.chat_history.append({"role": "user", "content": message})
@@ -233,89 +436,147 @@ class HealthDashboard:
         except Exception as e:
             error_msg = f"❌ 发生错误: {str(e)}"
             history[-1]["content"] = error_msg
-            yield "", history
+            yield "", history, self.get_suggestions_html()
         
-        return "", history
+        return "", history, self.get_suggestions_html()
     
-    def voice_input_handler(self, audio) -> str:
-        """
-        处理语音输入
-        使用火山引擎进行语音识别（ASR）
-        """
-        if audio is None:
-            return "❌ 未检测到音频，请重试"
+    # def voice_input_handler(self, audio) -> str:
+    #     """
+    #     处理语音输入
+    #     使用火山引擎进行语音识别（ASR）
+    #     """
+    #     if audio is None:
+    #         return "❌ 未检测到音频，请重试"
         
-        try:
-            # 检查火山引擎服务是否可用
-            if volcano_speech_service is None:
-                return "❌ 火山引擎服务未配置，请检查 APP ID 和 Access Token"
+    #     try:
+    #         # 检查火山引擎服务是否可用
+    #         if volcano_speech_service is None:
+    #             return "❌ 火山引擎服务未配置，请检查 APP ID 和 Access Token"
             
-            print(f"[语音输入] 处理音频文件: {audio}")
+    #         print(f"[语音输入] 处理音频文件: {audio}")
             
-            # 使用火山引擎进行语音识别
-            success, result = volcano_speech_service.process_voice_input(audio)
+    #         # 使用火山引擎进行语音识别
+    #         success, result = volcano_speech_service.process_voice_input(audio)
             
-            if success:
-                print(f"✓ 语音识别成功: {result}")
-                return result
-            else:
-                print(f"❌ 语音识别失败: {result}")
-                return result
+    #         if success:
+    #             print(f"✓ 语音识别成功: {result}")
+    #             return result
+    #         else:
+    #             print(f"❌ 语音识别失败: {result}")
+    #             return result
             
-        except Exception as e:
-            error_msg = f"❌ 处理语音时发生异常: {str(e)}"
-            print(error_msg)
-            return error_msg
+    #     except Exception as e:
+    #         error_msg = f"❌ 处理语音时发生异常: {str(e)}"
+    #         print(error_msg)
+    #         return error_msg
     
-    def text_to_speech_handler(self, text: str) -> Tuple[Optional[int], Optional[str]]:
+    # def text_to_speech_handler(self, text: str) -> Tuple[Optional[int], Optional[str]]:
+    #     """
+    #     处理文本转语音
+    #     使用火山引擎将文本合成为语音
+        
+    #     Args:
+    #         text: 要合成的文本
+            
+    #     Returns:
+    #         Tuple[int, str]: (采样率, 音频文件路径) 用于 Gradio Audio 组件
+    #     """
+    #     if not text or not text.strip():
+    #         return None, None
+        
+    #     try:
+    #         # 检查火山引擎服务是否可用
+    #         if volcano_speech_service is None:
+    #             print("❌ 火山引擎服务未配置")
+    #             return None, None
+            
+    #         print(f"[语音合成] 合成文本: {text[:50]}...")
+            
+    #         # 生成输出文件路径
+    #         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    #         output_file = f"./temp/output_{timestamp}.wav"
+            
+    #         # 使用火山引擎进行文本转语音
+    #         success, audio_bytes = volcano_speech_service.process_text_output(text, output_file)
+            
+    #         if success:
+    #             print(f"✓ 语音合成成功: {output_file}")
+    #             return config.AUDIO_SAMPLE_RATE, output_file
+    #         else:
+    #             print(f"❌ 语音合成失败")
+    #             return None, None
+            
+    #     except Exception as e:
+    #         error_msg = f"❌ 合成语音时发生异常: {str(e)}"
+    #         print(error_msg)
+    #         return None, None
+    
+    def on_msg_change(self, message: str) -> str:
         """
-        处理文本转语音
-        使用火山引擎将文本合成为语音
+        监听输入框变化，如果包含'建议'字样则更新建议面板
         
         Args:
-            text: 要合成的文本
+            message: 用户输入的消息
             
         Returns:
-            Tuple[int, str]: (采样率, 音频文件路径) 用于 Gradio Audio 组件
+            更新后的建议面板 HTML
         """
-        if not text or not text.strip():
-            return None, None
-        
-        try:
-            # 检查火山引擎服务是否可用
-            if volcano_speech_service is None:
-                print("❌ 火山引擎服务未配置")
-                return None, None
+        if message and '建议' in message:
+            # 如果输入包含'建议'，生成基于用户输入的动态建议
+            html = '<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; margin: 20px 0;">'
             
-            print(f"[语音合成] 合成文本: {text[:50]}...")
+            # 根据输入内容生成特定的建议
+            dynamic_suggestions = [
+                {
+                    'title': '🎯 针对您的建议',
+                    'content': f'您询问了关于"{message}"的建议。根据当前的健康数据，我们已为您分析了最相关的健康干预措施。'
+                },
+                {
+                    'title': '📊 数据分析',
+                    'content': '系统正在基于您的最新健康数据进行实时分析，生成个性化的健康建议。'
+                }
+            ]
             
-            # 生成输出文件路径
-            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-            output_file = f"./temp/output_{timestamp}.wav"
+            for suggestion in dynamic_suggestions:
+                html += f'''
+                <div style="background: white; border-radius: 12px; padding: 24px; 
+                            box-shadow: 0 2px 8px rgba(0,0,0,0.08); 
+                            border: 1px solid #e2e8f0;">
+                    <h3 style="color: #0f172a; font-size: 17px; font-weight: 700; 
+                               margin-bottom: 16px; padding-bottom: 12px; 
+                               border-bottom: 2px solid #e2e8f0;">
+                        {suggestion['title']}
+                    </h3>
+                    <div style="color: #475569; font-size: 14px; line-height: 1.7;">
+                        {suggestion['content']}
+                    </div>
+                </div>
+                '''
             
-            # 使用火山引擎进行文本转语音
-            success, audio_bytes = volcano_speech_service.process_text_output(text, output_file)
-            
-            if success:
-                print(f"✓ 语音合成成功: {output_file}")
-                return config.AUDIO_SAMPLE_RATE, output_file
-            else:
-                print(f"❌ 语音合成失败")
-                return None, None
-            
-        except Exception as e:
-            error_msg = f"❌ 合成语音时发生异常: {str(e)}"
-            print(error_msg)
-            return None, None
+            html += '</div>'
+            return html
+        else:
+            # 否则返回默认建议面板
+            return self.get_suggestions_html()
     
     def refresh_data(self):
-        """刷新所有数据"""
+        """刷新所有数据，并强制使用第一个 bot_id"""
+        # 强制切换到第一个 agent
+        self.switch_agent(0)
+        
+        health_service.random_num = random.randint(0,9)
+        # 刷新健康指标
+        health_service.refresh_metrics()
+        # 生成新的输入框初始值
+        new_msg_value = f'''以下是我的健康数据：{health_agent._excel_to_natural_language("health_data.xlsx")[health_service.random_num]},请帮我分析'''
         return (
-            self.get_alert_banner_html(),
+            # self.get_alert_banner_html(),
             self.get_metrics_html(),
             self.create_radar_chart(),
             self.create_bar_chart(),
-            self.get_suggestions_html()
+            self.get_suggestions_html(),
+            new_msg_value,  # 返回新的输入框值
+            []  # 清空对话框
         )
 
 
@@ -344,6 +605,27 @@ def create_dashboard():
     .markdown-text p {
         color: #64748b !important;
         font-size: 15px !important;
+    }
+
+    /* 刷新按钮样式 */
+    .my-right-aligned-button {
+    /* --- 宽度控制 --- */
+    /* 1. 设置一个固定的宽度，例如你之前看到的 820px */
+    /* width: 820px !important; */ 
+    
+    /* 或者，你可以设置一个你期望的固定宽度，例如 200px */
+    width: 200px !important; 
+
+    /* 2. 确保按钮不会被压缩（在 Row 空间不足时） */
+    flex-shrink: 0 !important; 
+
+    /* 3. 将按钮推到右侧 --- 关键点 --- */
+    margin-left: auto !important; 
+
+    /* 确保按钮本身是 Flex 项目，即使在 Row 里，以使 margin-left auto 生效 */
+    display: inline-flex; /* 继承自 .svelte-xzq5jh 的基础样式 */
+    justify-content: center;
+    align-items: center;
     }
     
     /* 左侧健康数据区域 */
@@ -414,10 +696,10 @@ def create_dashboard():
                 
                 # 刷新按钮
                 with gr.Row():
-                    refresh_btn = gr.Button("🔄 刷新数据", size="sm", variant="secondary")
+                    refresh_btn = gr.Button("🔄 刷新数据", size="sm", variant="secondary", elem_classes="my-right-aligned-button",scale=0)
                 
                 # 警报横幅
-                alert_banner = gr.HTML(dashboard.get_alert_banner_html())
+                # alert_banner = gr.HTML(dashboard.get_alert_banner_html())
                 
                 # 指标卡片
                 metrics_display = gr.HTML(dashboard.get_metrics_html())
@@ -459,12 +741,19 @@ def create_dashboard():
                 # 聊天标题
                 gr.Markdown("### 💬 AI 健康助手", elem_classes="chat-title")
                 
+                prompt_text = health_agent._load_complex_prompt("health_prompt")
+
+                # 打印类型和值，确认是否是字符串
+                print(f"Prompt text: {prompt_text}")
+                print(f"Type of prompt text: {type(prompt_text)}")
+                
                 # 聊天框
                 chatbot = gr.Chatbot(
                     label="对话窗口",
                     height=500,
                     avatar_images=(None, "🤖"),
                     show_label=False
+                    
                 )
                 
                 # 输入区域
@@ -475,7 +764,8 @@ def create_dashboard():
                         lines=3,
                         max_lines=5,
                         show_label=False,
-                        container=False
+                        container=False,
+                        value=f'''以下是我的健康数据：{health_agent._excel_to_natural_language("health_data.xlsx")[health_service.random_num]},请帮我分析'''
                     )
                 
                 # 按钮行
@@ -511,32 +801,41 @@ def create_dashboard():
                 </div>
                 """)
         
+        
         # 事件绑定
         refresh_btn.click(
             dashboard.refresh_data,
-            outputs=[alert_banner, metrics_display, radar_chart, bar_chart, suggestions_display]
+        #     outputs=[alert_banner, metrics_display, radar_chart, bar_chart, suggestions_display, msg, chatbot]
+            outputs=[metrics_display, radar_chart, bar_chart, suggestions_display, msg, chatbot]
+        )
+        
+        # 监听输入框变化
+        msg.change(
+            dashboard.on_msg_change,
+            inputs=[msg],
+            outputs=[suggestions_display]
         )
         
         msg.submit(
             dashboard.chat_response,
             inputs=[msg, chatbot],
-            outputs=[msg, chatbot]
+            outputs=[msg, chatbot, suggestions_display]
         )
         
         send_btn.click(
             dashboard.chat_response,
             inputs=[msg, chatbot],
-            outputs=[msg, chatbot]
+            outputs=[msg, chatbot, suggestions_display]
         )
         
-        audio_input.stop_recording(
-            dashboard.voice_input_handler,
-            inputs=[audio_input],
-            outputs=[msg]
-        )
+        # audio_input.stop_recording(
+        #     dashboard.voice_input_handler,
+        #     inputs=[audio_input],
+        #     outputs=[msg]
+        # )
         
         clear_btn.click(
-            lambda: ("", []),
+            dashboard.clear_and_switch_agent,
             outputs=[msg, chatbot]
         )
     

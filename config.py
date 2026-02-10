@@ -9,10 +9,10 @@ from dotenv import load_dotenv
 load_dotenv()
 
 # Coze API 配置
-COZE_API_KEY = os.getenv("COZE_API_KEY", "")
-COZE_BOT_ID = os.getenv("COZE_BOT_ID", "")
+COZE_API_KEY = os.getenv("COZE_API_KEY", "pat_QVYgkIh2xyCBt9BmaAqMiwe2SOT0tBDiRzUydNXagdbmFrExqhGqrOantyA42kWi")
+COZE_BOT_ID = [os.getenv("COZE_BOT_ID", "7599504420556046379"), os.getenv("COZE_BOT_ID", "7598857269626896434")]
 COZE_API_BASE_URL = os.getenv("COZE_API_BASE_URL", "https://api.coze.cn/open_api")
-COZE_USER_ID = os.getenv("COZE_USER_ID", "elderly_user_123")
+COZE_USER_ID = os.getenv("COZE_USER_ID", "2769013378917996")
 
 # ModelScope 配置
 MODELSCOPE_TOKEN = os.getenv("MODELSCOPE_TOKEN", "")

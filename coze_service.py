@@ -38,6 +38,18 @@ class CozeService:
         # 语音处理器（延迟初始化）
         self.voice_handler: Optional[RealtimeVoiceHandler] = None
         self._voice_handler_initialized = False
+    
+    def switch_bot(self, new_bot_id: str):
+        """
+        切换到不同的 bot
+        
+        Args:
+            new_bot_id: 新的 bot ID
+        """
+        self.bot_id = new_bot_id
+        # 清空对话上下文
+        self.conversation_contexts.clear()
+        print(f"✅ 已切换到 Bot ID: {new_bot_id}")
         
     def chat_stream(self, message: str, conversation_id: str = None, 
                    chat_history: List[Dict] = None) -> Generator[str, None, None]:
