@@ -7,7 +7,7 @@ from cozepy import COZE_CN_BASE_URL
 
 from cozepy import Coze, TokenAuth, Message, ChatStatus, MessageContentType, ChatEventType  # noqa
 
-from inputimeout import inputimeout, TimeoutOccurred
+# from inputimeout import inputimeout, TimeoutOccurred
 
 
 
@@ -35,12 +35,12 @@ class Chat_Agent:
 
         while True:
 
-            try:
-                user_input = Message.build_user_question_text(inputimeout('您想说什么：', timeout=60))
-                history_messages.append(user_input)
-            except TimeoutOccurred:
-                print("输入超时，程序结束。")
-                break
+            # try:
+            #     user_input = Message.build_user_question_text(inputimeout('您想说什么：', timeout=60))
+            #     history_messages.append(user_input)
+            # except TimeoutOccurred:
+            #     print("输入超时，程序结束。")
+            #     break
 
             answer_by_bot = ""
             for event in self.coze.chat.stream(
