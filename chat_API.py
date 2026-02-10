@@ -9,7 +9,8 @@ from cozepy import Coze, TokenAuth, Message, ChatStatus, MessageContentType, Cha
 
 from inputimeout import inputimeout, TimeoutOccurred
 
-import pandas as pd
+
+
 
 class Chat_Agent:
     def __init__(self):
