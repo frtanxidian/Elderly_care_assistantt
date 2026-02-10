@@ -53,3 +53,4 @@ temp/
 *.m4a
 output_*.wav
 
+ms_deploy.json
